@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#111111">
+<title>B.B.C</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/* Ett scorekort: svart bläck på vitt papper, linjerade rader, en röd flagga som accent. */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#111);--ink:light-dark(#111,#f2f2f2);--mut:light-dark(#6b6b6b,#9a9a9a);--rule:light-dark(#111,#f2f2f2);--hair:light-dark(#dcdcdc,#2e2e2e);--red:#e2382a;--inv:light-dark(#fff,#111)}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:17px/1.4 "Familjen Grotesk",system-ui,sans-serif;overflow-x:clip;padding-bottom:calc(60px + env(safe-area-inset-bottom))}
+.w{max-width:560px;margin:0 auto;padding:0 18px}
+header{border-bottom:2px solid var(--rule);padding:calc(12px + env(safe-area-inset-top)) 0 10px;background:var(--bg);position:sticky;top:0;z-index:5}
+header .w{display:flex;align-items:baseline;gap:12px}
+.logo{font-weight:700;font-size:20px;letter-spacing:-.01em}
+.logo i{font-style:normal;color:var(--red)}
+.hc{margin-left:auto;font-weight:600;font-variant-numeric:tabular-nums;display:flex;gap:8px;align-items:center}
+.hc s{text-decoration:none;color:var(--mut);font-weight:400;font-size:14px}
+h1{font-size:clamp(34px,10vw,44px);line-height:1.02;letter-spacing:-.025em;margin:26px 0 10px;font-weight:700}
+h2{font-size:14px;font-weight:600;color:var(--mut);margin:28px 0 0;padding-bottom:6px;border-bottom:2px solid var(--rule)}
+p{margin:0 0 12px}
+.mut{color:var(--mut);font-size:15px}
+.lead{font-size:18px;margin-bottom:22px}
+input{font:17px "Familjen Grotesk",sans-serif;width:100%;padding:12px 0;border:0;border-bottom:2px solid var(--rule);border-radius:0;background:transparent;color:var(--ink);min-height:52px}
+input:focus{outline:0;border-color:var(--red)}
+input.codein{font-size:40px;font-weight:700;letter-spacing:.12em;text-transform:uppercase}
+.field{margin:16px 0 0}.field label{display:block;font-size:14px;color:var(--mut)}
+.btn{display:block;width:100%;font:600 18px "Familjen Grotesk";padding:15px;border-radius:4px;border:2px solid var(--rule);background:var(--rule);color:var(--inv);min-height:56px;cursor:pointer;margin-top:16px;text-align:center}
+.btn.o{background:transparent;color:var(--ink)}
+.btn.r{background:var(--red);border-color:var(--red);color:#fff}
+.btn:disabled{opacity:.35}
+.btn.sm{display:inline-block;width:auto;min-height:44px;padding:8px 14px;font-size:16px;margin:0}
+.link{background:none;border:0;padding:12px 0;color:var(--ink);font:inherit;text-decoration:underline;text-underline-offset:3px;cursor:pointer;min-height:44px}
+button:focus-visible,input:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+.row{display:flex;gap:10px;align-items:flex-end}.row>*{flex:1}
+.lines>*{border-bottom:1px solid var(--hair)}
+.pick{display:flex;justify-content:space-between;align-items:center;width:100%;background:none;border:0;border-bottom:1px solid var(--hair);padding:16px 0;min-height:60px;font:600 19px "Familjen Grotesk";color:var(--ink);cursor:pointer;text-align:left}
+.pick span:last-child{color:var(--mut);font-weight:400;font-size:15px}
+.barno{display:flex;justify-content:space-between;align-items:baseline;margin-top:22px}
+.barno b{font-size:15px}.barno span{color:var(--mut);font-size:15px}
+.riddle{display:grid;grid-template-columns:auto 1fr;gap:14px;align-items:start;padding:14px 0 22px;border-bottom:2px solid var(--rule)}
+.riddle .num{font-size:64px;line-height:.8;font-weight:700;color:var(--red);font-variant-numeric:tabular-nums}
+.riddle .q{font-size:22px;line-height:1.3;font-weight:600}
+.riddle.sub{border-bottom:1px solid var(--hair);padding-bottom:16px}
+.riddle+.riddle{padding-top:16px}
+.step{display:grid;grid-template-columns:1fr 52px 40px 52px;gap:6px;align-items:center;padding:10px 0;border-bottom:1px solid var(--hair)}
+.step small{display:block;color:var(--mut);font-size:14px}
+.step button{height:52px;border:2px solid var(--rule);border-radius:4px;background:none;color:var(--ink);font:400 28px/1 "Familjen Grotesk";cursor:pointer}
+.step button:active{background:var(--rule);color:var(--inv)}
+.step b{text-align:center;font-size:26px;font-variant-numeric:tabular-nums}
+.tot{display:flex;justify-content:space-between;align-items:baseline;padding:14px 0 4px;font-variant-numeric:tabular-nums}
+.tot b{font-size:34px;letter-spacing:-.02em}
+.err{color:var(--red);font-weight:600}
+.confirm{border:2px solid var(--rule);padding:14px;margin-top:16px;border-radius:4px}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;margin-top:2px}
+th{font-size:13px;font-weight:600;color:var(--mut);text-align:right;padding:8px 4px;border-bottom:1px solid var(--hair)}
+td{padding:12px 4px;border-bottom:1px solid var(--hair);text-align:right}
+th:first-child,td:first-child{text-align:left;width:26px;color:var(--mut)}
+th:nth-child(2),td:nth-child(2){text-align:left;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:0;width:100%}
+td.t{font-weight:700;font-size:19px}
+tr.me td{background:light-dark(#f4f4f4,#1c1c1c)}
+tr.me td:nth-child(2){box-shadow:inset 3px 0 var(--red);padding-left:8px}
+nav.tabs{position:fixed;left:0;right:0;bottom:0;background:var(--bg);border-top:2px solid var(--rule);padding-bottom:env(safe-area-inset-bottom);z-index:5}
+nav.tabs .w{display:flex;padding:0}
+nav.tabs button{flex:1;min-height:58px;background:none;border:0;color:var(--mut);font:600 16px "Familjen Grotesk";cursor:pointer;position:relative}
+nav.tabs button.on{color:var(--ink)}
+nav.tabs button.on::after{content:"";position:absolute;left:22%;right:22%;top:-2px;height:4px;background:var(--red)}
+.seg{display:grid;grid-template-columns:repeat(5,1fr);border:2px solid var(--rule);border-radius:4px;margin-top:14px;overflow:hidden}
+.seg button{min-height:50px;border:0;border-left:2px solid var(--rule);background:none;color:var(--ink);font:600 17px "Familjen Grotesk";cursor:pointer}
+.seg button:first-child{border-left:0}
+.seg button.on{background:var(--rule);color:var(--inv)}
+details.tc{border-bottom:1px solid var(--hair)}
+details.tc>summary{list-style:none;display:flex;justify-content:space-between;align-items:center;gap:10px;padding:14px 0;min-height:62px;cursor:pointer}
+details.tc>summary::-webkit-details-marker{display:none}
+details.tc>summary .st{font-variant-numeric:tabular-nums;color:var(--mut);font-size:15px;white-space:nowrap;text-align:right}
+details.tc>summary .st b{color:var(--ink);font-size:20px}
+details.tc[open]>summary{border-bottom:1px solid var(--hair)}
+details.tc>div{padding:6px 0 18px}
+ol.rq{padding-left:22px;margin:8px 0 10px}ol.rq li{margin-bottom:6px}
+.a{color:var(--red);font-weight:700;white-space:nowrap}
+label.chk{display:flex;gap:12px;align-items:center;min-height:52px;font-weight:600}
+label.chk input{width:24px;height:24px;min-height:0;flex:none;accent-color:var(--red)}
+.toast{position:fixed;left:18px;right:18px;top:calc(60px + env(safe-area-inset-top));max-width:524px;margin:auto;background:var(--rule);color:var(--inv);padding:14px 16px;border-radius:4px;font-weight:600;z-index:9}
+.toast[hidden]{display:none}
+.code-big{font-size:clamp(56px,18vw,84px);font-weight:700;letter-spacing:.06em;line-height:1;margin:18px 0 6px}
+#qr{padding:14px;background:#fff;display:inline-block;margin:10px 0;border:2px solid var(--rule)}
+#qr img,#qr canvas{display:block;width:min(200px,55vw);height:auto}
+.rules p{margin:12px 0}
+.mrow{display:grid;grid-template-columns:26px 1fr auto;gap:6px;align-items:center}
+.mi{color:var(--mut);font-weight:600}
+.mrow input{min-height:48px;padding:8px 0;border-bottom-width:1px;border-color:var(--hair)}
+.mx{width:44px;height:44px;border:0;background:none;color:var(--mut);font-size:26px;cursor:pointer}
+.who{font-size:14px;color:var(--mut);font-weight:600;display:block}
+.kv3{display:flex;justify-content:space-between;gap:12px;padding:6px 0;font-variant-numeric:tabular-nums}
+.kv3 b{white-space:nowrap}.kv3.big3{border-top:1px solid var(--hair);padding-top:10px;margin-top:4px}.kv3.big3 b{font-size:24px}
+.kv2{padding:12px 0;font-variant-numeric:tabular-nums}.kv2 b{font-size:20px}
+.link.err{color:var(--red)}
+</style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" defer></script>
+</head>
+<body>
+<header><div class="w"><div class="logo">B<i>.</i>B<i>.</i>C</div><div class="hc" id="hc"></div></div></header>
+<main class="w" id="app"></main>
+<nav class="tabs" id="tabs" hidden></nav>
+<div class="toast" id="toast" hidden role="status"></div>
+<script>
+{
+const LS="bbc-live";
+let L={};try{L=JSON.parse(localStorage.getItem(LS))||{}}catch(e){}
+const saveL=()=>{try{localStorage.setItem(LS,JSON.stringify(L))}catch(e){}};
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const $=id=>document.getElementById(id);
+let ME={},ws=null,V=null,online=false,retry=0,tab=null,hostBar=0,draft={},confirmKey=null,pendingCreate=false;
+{const u=new URLSearchParams(location.search),h=new URLSearchParams(location.hash.slice(1));
+if(h.get("host")&&h.get("c")){L={code:h.get("c").toUpperCase(),key:h.get("host")};saveL();history.replaceState(null,"",location.pathname)}
+else if(u.get("c")&&!L.code)L.prefill=u.get("c").toUpperCase()}
+function toast(m){const t=$("toast");t.textContent=m;t.hidden=false;clearTimeout(toast.h);toast.h=setTimeout(()=>t.hidden=true,3000)}
+function send(m){if(ws&&ws.readyState===1){ws.send(JSON.stringify(m));return true}toast("Ingen anslutning just nu. Försök igen om en stund.");return false}
+function connect(){
+if(!L.code)return;try{ws&&ws.close()}catch(e){}
+const s=new WebSocket((location.protocol==="https:"?"wss://":"ws://")+location.host+"/ws/"+L.code);ws=s;
+s.onopen=()=>{retry=0;online=true;s.send(JSON.stringify({t:"hello",key:L.key||undefined,team:L.team||undefined}));render()};
+s.onmessage=e=>{let m;try{m=JSON.parse(e.data)}catch(x){return}
+if(m.t==="err"){toast(m.msg);if(m.fatal){L={};saveL();s.close();render()}return}
+if(m.t!=="state")return;V=m;
+if(m.role!=="host"){if(L.team&&!m.teams.some(t=>t.id===L.team)){L.team=null;L.person=null;saveL()}if(m.team&&!L.team){L.team=m.team;L.person=null;saveL()}}
+if(m.raw){try{localStorage.setItem(LS+"-bk-"+L.code,JSON.stringify(m.raw))}catch(x){}}
+render()};
+s.onclose=e=>{online=false;if(ws!==s)return;if(e.code===4404){toast(e.reason||"Spelet finns inte");L={};saveL();V=null;render();return}
+render();setTimeout(()=>{if(ws===s)connect()},Math.min(8000,600*2**retry++))}}
+document.addEventListener("visibilitychange",()=>{if(!document.hidden&&L.code&&(!ws||ws.readyState>1))connect()});
+const me=()=>V&&V.teams.find(t=>t.id===L.team);
+const sv=n=>n==null?"–":n>0?"+"+n:String(n);
+function tabsHtml(list){const n=$("tabs");n.hidden=false;n.innerHTML='<div class="w">'+list.map(([k,l])=>`<button data-tab="${k}" class="${tab===k?"on":""}">${l}</button>`).join("")+"</div>"}
+const dirty={};
+function render(){
+const ae=document.activeElement,fid=ae&&ae.id&&ae.tagName==="INPUT"?ae.id:null;
+renderInner();
+for(const id in dirty){const n=$(id);if(n)n.value=dirty[id]}
+if(fid){const n=$(fid);if(n)n.focus()}}
+function renderInner(){
+$("hc").innerHTML=L.code?`${online?"":"<s>ansluter …</s>"}${esc(L.code)}`:"";
+const app=$("app");
+if(!L.code){$("tabs").hidden=true;app.innerHTML=viewStart();return}
+if(!V){$("tabs").hidden=true;app.innerHTML=`<h1>Ansluter …</h1><button class="link" data-act="leave">Avbryt</button>`;return}
+if(L.key){tab=["lag","barer","st","mer"].includes(tab)?tab:"lag";tabsHtml([["lag","Lag"],["barer","Barer"],["st","Ställning"],["mer","Inbjudan"]]);
+app.innerHTML=tab==="lag"?hostTeams():tab==="barer"?hostBars():tab==="st"?standings():hostMore();if(tab==="mer")drawQR();return}
+const t=me();
+if(!t){$("tabs").hidden=true;app.innerHTML=viewPickTeam();return}
+if(!t.bars){$("tabs").hidden=true;app.innerHTML=`<h1>Ansluter …</h1>`;return}
+tab=["bar","facit","st","info"].includes(tab)?tab:"bar";
+tabsHtml([["bar","Bar"],["facit","Facit"],["st","Ställning"],["info","Lag & regler"]]);
+app.innerHTML=tab==="bar"?viewBar(t):tab==="facit"?viewFacit(t):tab==="st"?standings():viewInfo(t)}
+function memEd(key,init,resizable){const a=ME[key]||(ME[key]=init.slice());
+return `<div class="mem">${a.map((v,i)=>`<div class="mrow"><label class="mi" for="${key}-m${i}">${i+1}</label><input id="${key}-m${i}" data-mk="${key}" data-mi="${i}" value="${esc(v)}" maxlength="24" placeholder="Namn" autocomplete="off">${resizable&&a.length>1?`<button type="button" class="mx" data-mdel="${key}" data-mi="${i}" aria-label="Ta bort person ${i+1}">×</button>`:""}</div>`).join("")}</div>${resizable&&a.length<20?`<button type="button" class="link" data-madd="${key}">+ Lägg till person</button>`:""}`}
+const cntText=c=>c.map((n,i)=>n?`${n} ${V.dr[i][0].toLowerCase()}`:"").filter(Boolean).join(", ")||"inget";
+function rulesHtml(){return `<div class="rules"><p>Varje person i laget får en gåta per bar. Svaret är ett antal cl, och lagets mål är summan av alla svar.</p><p>Laget beställer så nära målet som möjligt. Högst en alkoholdryck per person och bar, alkoholfritt är obegränsat.</p><p>${V.dr.map(d=>`${esc(d[0])} ${d[1]} cl`).join(" · ")}</p><p>Avvikelse per person = |beställt − rätt svar| ÷ antal personer. Exakt rätt ger −1 slag, upp till 5 cl ger 0, sedan +1 slag för varje påbörjad 5 cl.</p><p>Kreativast beställning på varje bar ger −2 slag. Arrangören kan också ge extra slag för lekar och straff.</p><p>Beställningen räknas direkt och öppnar nästa bar. Lägst antal slag efter ${V.bars} barer vinner.</p></div>`}
+function viewInfo(t){return `<h1>${esc(t.name)}</h1><h2>Lagmedlemmar</h2>
+<form data-members="own">${memEd("own",t.members,false)}<button class="btn o">Spara namn</button></form>
+<p class="mut" style="margin-top:8px">Fler eller färre personer? Be arrangören ändra laget.</p>
+<h2>Regler</h2>${rulesHtml()}<button class="link" data-act="leaveteam">Byt lag</button>`}
+function viewFacit(t){const done=t.bars.map((B,b)=>({B,b})).filter(x=>x.B.done);
+if(!done.length)return `<h1>Facit</h1><p class="mut">Här visas er beställning och era slag för varje bar ni har klarat. Rätt svar visas när alla lag har klarat baren.</p>`;
+return `<h1>Facit</h1><div class="tot" style="padding-top:0"><span>Totalt</span><b>${sv(t.total)} slag</b></div>
+${done.reverse().map(({B,b})=>`<h2>Bar ${b+1}</h2>
+<ol class="rq">${B.qs.map((q,i)=>`<li><span class="who">${esc(t.members[i]||"")}</span>${esc(q)}${B.facit?` <span class="a">${B.facit[i]}</span>`:""}</li>`).join("")}</ol>
+${B.facit?`<div class="kv3"><span>Rätt svar totalt</span><b>${B.par} cl</b></div>`:`<p class="mut">Rätt svar visas när alla lag har klarat bar ${b+1}.</p>`}
+<div class="kv3"><span>Ni beställde</span><b>${B.total} cl</b></div>
+<div class="kv3 mut"><span>${esc(cntText(B.cnt))}</span><span></span></div>
+${B.kreativ?`<div class="kv3"><span>Kreativast beställning</span><b>−2</b></div>`:""}${B.ovr?`<div class="kv3"><span>Extra slag</span><b>${sv(B.ovr)}</b></div>`:""}
+<div class="kv3 big3"><span>Slag</span><b>${sv(B.slag)}</b></div>`).join("")}`}
+function viewStart(){return `<h1>Lös gåtan.<br>Beställ rätt.</h1>
+<p class="lead">Barrunda där gåtorna bestämmer hur många centiliter laget ska beställa.</p>
+<form id="joinf"><div class="field"><label for="codein">Spelkod</label><input class="codein" id="codein" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" value="${esc(L.prefill||"")}"></div><button class="btn">Gå med</button></form>
+<h2>Arrangör</h2><button class="btn o" data-act="create" ${pendingCreate?"disabled":""}>${pendingCreate?"Skapar …":"Skapa nytt spel"}</button>`}
+function teamForm(label){return `<form id="newteam"><div class="field"><label for="tn">Lagnamn</label><input id="tn" maxlength="30" required autocomplete="off"></div><div class="field"><label>Lagmedlemmar</label></div>${memEd("new",["","","","",""],true)}<button class="btn">${label}</button></form>`}
+function viewPickTeam(){return `<h1>Välj lag</h1>
+<div>${V.teams.map(t=>`<button class="pick" data-join="${esc(t.id)}"><span>${esc(t.name)}</span><span>${t.size} pers</span></button>`).join("")||`<p class="mut">Inga lag ännu.</p>`}</div>
+<h2>Nytt lag</h2>${teamForm("Skapa lag")}<button class="link" data-act="leave">Lämna spelet</button>`}
+function viewBar(t){
+if(t.cur>=V.bars)return `<h1>Rundan är klar.</h1><div class="tot"><span>${esc(t.name)}</span><b>${sv(t.total)} slag</b></div><button class="btn o" data-tab="facit">Se facit</button>`;
+const B=t.bars[t.cur];
+const d=draft[t.cur]||(draft[t.cur]=V.dr.map(()=>0));
+const T=d.reduce((s,n,i)=>s+n*V.dr[i][1],0),A=d.reduce((s,n,i)=>s+(V.dr[i][2]?n:0),0),over=A>B.n,ck="order"+t.cur;
+return `<div class="barno"><b>Bar ${t.cur+1} av ${V.bars}</b><span>${esc(t.name)}</span></div>
+${B.qs.map((q,i)=>`<div class="riddle ${i<B.qs.length-1?"sub":""}"><div class="num">${i+1}</div><div><div class="who">${esc(t.members[i]||"")}</div><div class="q">${esc(q)}</div></div></div>`).join("")}
+<p class="mut" style="margin-top:14px">Varje svar är ett antal cl. Summan av alla svar är ert mål.</p>
+<h2>Beställning</h2>
+${V.dr.map((x,i)=>`<div class="step"><span>${esc(x[0])}<small>${x[1]} cl${x[2]?"":" · obegränsat"}</small></span><button data-dd="${i}" data-d="-1" aria-label="Minska ${esc(x[0])}">−</button><b>${d[i]}</b><button data-dd="${i}" data-d="1" aria-label="Öka ${esc(x[0])}">+</button></div>`).join("")}
+<div class="tot"><span>Totalt</span><b>${T} cl</b></div>
+<div class="mut ${over?"err":""}">Alkohol ${A} av högst ${B.n}${over?". Byt något mot alkoholfritt.":""}</div>
+${confirmKey===ck?`<div class="confirm"><p><b>Lägga ${T} cl?</b> Beställningen räknas direkt och kan inte ändras. Nästa bar öppnas.</p><div class="row"><button class="btn o" data-act="nocf">Avbryt</button><button class="btn r" data-act="order">Lägg</button></div></div>`
+:`<button class="btn r" data-act="cf" data-k="${ck}" ${!T||over?"disabled":""}>Lägg beställning</button>`}`}
+function standings(){const r=V.teams.slice().sort((a,b)=>a.total-b.total||b.cur-a.cur);
+return `<h1>Ställning</h1>${r.length?`<table><thead><tr><th></th><th>Lag</th>${Array.from({length:V.bars},(_,b)=>`<th>${b+1}</th>`).join("")}<th>Tot</th></tr></thead><tbody>
+${r.map((t,i)=>`<tr class="${t.id===L.team?"me":""}"><td>${i+1}</td><td>${esc(t.name)}</td>${t.slag.map(s=>`<td>${s==null?"":sv(s)}</td>`).join("")}<td class="t">${sv(t.total)}</td></tr>`).join("")}</tbody></table>
+<p class="mut" style="margin-top:12px">Lägst antal slag vinner.</p>`:`<p class="mut">Inga lag ännu.</p>`}`}
+function hostTeams(){return `<h1>Lag <span class="mut" style="font-size:20px">${V.teams.length}</span></h1>
+<div>${V.teams.map(t=>`<details class="tc"><summary><span><b>${esc(t.name)}</b><br><span class="mut">${t.size} pers · ${t.cur>=V.bars?"klart":"på bar "+(t.cur+1)}</span></span><span class="st"><b>${sv(t.total)}</b> slag</span></summary><div>
+<form data-rename="${esc(t.id)}" class="row"><div class="field" style="margin:0"><label for="rn-${esc(t.id)}">Namn</label><input id="rn-${esc(t.id)}" name="n" value="${esc(t.name)}" maxlength="30"></div><button class="btn sm o" style="flex:none">Spara</button></form>
+<div class="field"><label>Lagmedlemmar</label></div><form data-members="t-${esc(t.id)}" data-team="${esc(t.id)}">${memEd("t-"+t.id,t.members,true)}<button class="btn o">Spara medlemmar</button></form>
+<p class="mut" style="margin-top:8px">Ändrat antal slumpar om gåtorna på barer som inte är klara.</p>
+${confirmKey==="rt"+t.id?`<div class="row"><button class="btn o" data-act="nocf">Avbryt</button><button class="btn r" data-resetteam="${esc(t.id)}">Nollställ</button></div>`:`<button class="link" data-act="cf" data-k="rt${esc(t.id)}">Nollställ lagets poäng</button><br>`}
+${confirmKey==="del"+t.id?`<div class="row"><button class="btn o" data-act="nocf">Avbryt</button><button class="btn r" data-del="${esc(t.id)}">Ta bort</button></div>`:`<button class="link" data-act="cf" data-k="del${esc(t.id)}">Ta bort laget</button>`}
+</div></details>`).join("")||`<p class="mut" style="margin-top:12px">Lagen skapar sig själva när de går med. Du kan också lägga till dem här.</p>`}</div>
+<h2>Lägg till lag</h2>${teamForm("Lägg till")}
+<h2>Hela spelet</h2>
+${confirmKey==="ra"?`<div class="confirm"><p><b>Nollställa alla lags poäng?</b> Beställningar, bonusar och extra slag raderas. Lagen och gåtorna finns kvar.</p><div class="row"><button class="btn o" data-act="nocf">Avbryt</button><button class="btn r" data-act="resetAll">Nollställ</button></div></div>`:`<button class="btn o" data-act="cf" data-k="ra">Nollställ alla poäng</button>`}
+${confirmKey==="ct"?`<div class="confirm"><p><b>Ta bort alla lag?</b> Allt raderas och lagen får gå med igen.</p><div class="row"><button class="btn o" data-act="nocf">Avbryt</button><button class="btn r" data-act="clearTeams">Ta bort alla</button></div></div>`:`<button class="btn o" data-act="cf" data-k="ct">Ta bort alla lag</button>`}`}
+function hostBars(){const b=hostBar;
+return `<h1>Bar ${b+1}</h1><div class="seg">${Array.from({length:V.bars},(_,i)=>`<button data-hb="${i}" class="${i===b?"on":""}">${i+1}</button>`).join("")}</div>
+<div style="margin-top:8px">${V.teams.map(t=>{const B=t.bars[b];const st=B.done?`<b>${sv(B.slag)}</b> slag`:b===t.cur?"här nu":b<t.cur?"":"ej öppen";
+return `<details class="tc"><summary><span><b>${esc(t.name)}</b><br><span class="mut">par ${B.par} · beställt ${B.total} cl</span></span><span class="st">${st}</span></summary><div>
+<ol class="rq">${B.qs.map((q,i)=>`<li><span class="who">${esc(t.members[i]||"")}</span>${esc(q)} <span class="a">${B.facit[i]}</span></li>`).join("")}</ol>
+<p class="mut">Till exempel ${esc(B.combo)}</p>
+${V.dr.map((x,i)=>`<div class="step"><span>${esc(x[0])}<small>${x[1]} cl</small></span><button data-hc="${esc(t.id)}" data-i="${i}" data-d="-1" aria-label="Minska">−</button><b>${B.cnt[i]}</b><button data-hc="${esc(t.id)}" data-i="${i}" data-d="1" aria-label="Öka">+</button></div>`).join("")}
+<div class="mut ${B.alc>B.n?"err":""}" style="margin-top:8px">Alkohol ${B.alc} av ${B.n}</div>
+<label class="chk"><input type="checkbox" data-kr="${esc(t.id)}" ${B.kreativ?"checked":""}> Kreativast beställning, −2</label>
+<div class="step"><span>Extra slag<small>lek, straff, korrigering</small></span><button data-ov="${esc(t.id)}" data-d="-1" aria-label="Ta bort slag">−</button><b>${sv(B.ovr)}</b><button data-ov="${esc(t.id)}" data-d="1" aria-label="Lägg till slag">+</button></div>
+<div class="kv2">Slag på baren: <b>${sv(B.slag)}</b></div>
+${B.done?`<button class="btn o" data-reopen="${esc(t.id)}">Öppna baren igen</button>`:`<button class="btn o" data-setdone="${esc(t.id)}" ${B.total?"":"disabled"}>Registrera beställningen åt laget</button>`}
+<div class="row" style="margin-top:4px">${B.done?"":`<button class="link" data-redraw="${esc(t.id)}">Slumpa om gåtorna</button>`}
+${confirmKey==="rb"+t.id+b?`<button class="link err" data-resetbar="${esc(t.id)}">Bekräfta nollställning</button>`:`<button class="link" data-act="cf" data-k="rb${esc(t.id)}${b}">Nollställ baren</button>`}</div>
+</div></details>`}).join("")||`<p class="mut">Inga lag ännu.</p>`}</div>`}
+function hostMore(){const link=location.origin+"/?c="+L.code,hl=location.origin+"/#c="+L.code+"&host="+L.key;
+return `<div class="code-big">${esc(L.code)}</div><p class="mut">Lagen går in på ${esc(location.host)} och skriver koden, eller skannar QR-koden.</p>
+<div id="qr"></div><button class="btn" data-copy="${esc(link)}">Kopiera länk till lagen</button>
+<h2>Facit</h2><label class="chk"><input type="checkbox" id="reveal" ${V.reveal?"checked":""}> Visa facit och par för alla</label><p class="mut">Rätt svar för en bar visas automatiskt när alla lag har klarat den. Slå på för att visa allt direkt, även kommande barer.</p>
+<h2>Fler domare</h2><p class="mut" style="margin-top:12px">Länken ger full kontroll över spelet.</p><button class="btn o" data-copy="${esc(hl)}">Kopiera värdlänk</button>
+<h2>Säkerhetskopia</h2><p class="mut" style="margin-top:12px">Spelet sparas automatiskt även på den här telefonen.</p><button class="btn o" data-act="restore">Återställ från telefonen</button>
+<h2>Regler</h2>${rulesHtml()}
+<button class="link" data-act="leave">Lämna värdläget på den här telefonen</button>`}
+function drawQR(n=0){const el=$("qr");if(!el)return;if(!window.QRCode){if(n>20){el.remove();return}setTimeout(()=>drawQR(n+1),300);return}el.innerHTML="";new QRCode(el,{text:location.origin+"/?c="+L.code,width:400,height:400,correctLevel:QRCode.CorrectLevel.M})}
+document.addEventListener("click",async e=>{const el=e.target.closest("button");if(!el)return;const d=el.dataset;
+if(d.tab){tab=d.tab;confirmKey=null;render();scrollTo(0,0);return}
+if(d.act==="create"){pendingCreate=true;render();try{const r=await fetch("/api/create",{method:"POST"});if(!r.ok)throw 0;const j=await r.json();L={code:j.code,key:j.key};saveL();tab="mer";connect()}catch(x){toast("Kunde inte skapa spel")}pendingCreate=false;render();return}
+if(d.act==="leave"){try{ws&&ws.close()}catch(x){}ws=null;V=null;L={};saveL();tab=null;render();return}
+if(d.act==="leaveteam"){L.team=null;L.person=null;saveL();send({t:"join",team:null});render();return}
+if(d.act==="cf"){confirmKey=d.k;render();return}
+if(d.act==="nocf"){confirmKey=null;render();return}
+if(d.act==="order"){const t=me();confirmKey=null;if(send({t:"order",bar:t.cur,cnt:draft[t.cur]})){delete draft[t.cur];scrollTo(0,0)}render();return}
+if(d.act==="restore"){try{const g=JSON.parse(localStorage.getItem(LS+"-bk-"+L.code));if(g){send({t:"restore",g});toast("Återställt")}else toast("Ingen kopia på den här telefonen")}catch(x){toast("Ingen kopia")}return}
+if(d.join){L.team=d.join;saveL();tab="bar";send({t:"join",team:d.join});render();return}
+if(d.madd){ME[d.madd].push("");render();const n=$(d.madd+"-m"+(ME[d.madd].length-1));n&&n.focus();return}
+if(d.mdel){ME[d.mdel].splice(+d.mi,1);render();return}
+if(d.dd){const t=me(),a=draft[t.cur];a[+d.dd]=Math.max(0,a[+d.dd]+(+d.d));confirmKey=null;render();return}
+if(d.hb){hostBar=+d.hb;render();return}
+if(d.hc){send({t:"cnt",team:d.hc,bar:hostBar,i:+d.i,d:+d.d});return}
+if(d.redraw){send({t:"redraw",team:d.redraw,bar:hostBar});return}
+if(d.ov){send({t:"ovrStep",team:d.ov,bar:hostBar,d:+d.d});return}
+if(d.setdone){send({t:"setDone",team:d.setdone,bar:hostBar});return}
+if(d.resetbar){confirmKey=null;send({t:"resetBar",team:d.resetbar,bar:hostBar});return}
+if(d.resetteam){confirmKey=null;send({t:"resetTeam",team:d.resetteam});return}
+if(d.act==="resetAll"){confirmKey=null;send({t:"resetAll"});return}
+if(d.act==="clearTeams"){confirmKey=null;send({t:"clearTeams"});return}
+if(d.reopen){send({t:"reopen",team:d.reopen,bar:hostBar});return}
+if(d.del){send({t:"delTeam",team:d.del});confirmKey=null;return}
+if(d.copy){try{await navigator.clipboard.writeText(d.copy);toast("Kopierat")}catch(x){toast("Kunde inte kopiera")}}});
+document.addEventListener("submit",e=>{e.preventDefault();const f=e.target;f.querySelectorAll("input[id]").forEach(i=>delete dirty[i.id]);
+if(f.id==="joinf"){const c=$("codein").value.trim().toUpperCase();if(!/^[A-Z0-9]{6}$/.test(c)){toast("Koden har 6 tecken");return}L={code:c};saveL();connect();render();return}
+if(f.id==="newteam"){const name=$("tn").value.trim(),members=ME.new.map(x=>x.trim()).filter(Boolean);if(!name)return;if(!members.length){toast("Skriv minst ett namn");return}send({t:"createTeam",name,members});$("tn").value="";delete ME.new;document.activeElement.blur();render();return}
+if(f.dataset.members){const k=f.dataset.members,members=ME[k].map(x=>x.trim()).filter(Boolean);if(!members.length){toast("Skriv minst ett namn");return}send({t:"members",team:f.dataset.team,members});delete ME[k];document.activeElement.blur();toast("Sparat");return}
+if(f.dataset.rename){send({t:"rename",team:f.dataset.rename,name:f.n.value});f.n.blur();return}
+if(f.dataset.size){send({t:"setSize",team:f.dataset.size,size:+f.s.value});f.s.blur();return}});
+document.addEventListener("input",e=>{const el=e.target,d=el.dataset;if(el.id&&el.type!=="checkbox")dirty[el.id]=el.value;if(d.mk&&ME[d.mk])ME[d.mk][+d.mi]=e.target.value});
+document.addEventListener("change",e=>{const el=e.target,d=el.dataset;
+if(el.id==="reveal"){send({t:"reveal",on:el.checked});return}
+if(d.kr){send({t:"kreativ",team:d.kr,bar:hostBar,on:el.checked});return}
+if(d.ovr){send({t:"ovr",team:d.ovr,bar:hostBar,v:+el.value||0})}});
+const openSet=new Set();
+document.addEventListener("toggle",e=>{const s=e.target;if(s.matches&&s.matches("details.tc")){const k=s.querySelector("summary b")?.textContent;if(k)s.open?openSet.add(k):openSet.delete(k)}},true);
+new MutationObserver(()=>{document.querySelectorAll("details.tc").forEach(x=>{const k=x.querySelector("summary b")?.textContent;if(k&&openSet.has(k)&&!x.open)x.open=true})}).observe($("app"),{childList:true});
+render();connect();
+}
+</script>
+</body>
+</html>
