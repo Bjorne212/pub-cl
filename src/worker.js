@@ -1,6 +1,8 @@
-import { DR, OLD_DR, Q } from "./riddles.js";
+import { BAR_NAMES, DR, OLD_DR, Q } from "./riddles.js";
+import { fitOrder, isOrder, makeOrders, missingFor } from "./schedule.js";
 
-const BARS = 5;
+const MAX_BARS = Q.length;
+const OLD_BARS = 5; // spel från tiden före barlistan
 const MAX_SIZE = 20;
 const MAX_TEAMS = 60;
 const TTL_MS = 48 * 3600 * 1000; // rummet raderas 48 h efter att spelet skapades
@@ -52,11 +54,29 @@ function migrateCnt(c) {
   c.forEach((v, i) => { n[map[i]] = v; });
   return n;
 }
-function migrate(teams) {
-  for (const t of teams) for (const B of t.bars) { B.cnt = migrateCnt(B.cnt); B.draft = migrateCnt(B.draft); }
+const seq = (n) => Array.from({ length: n }, (_, i) => i);
+const oldNames = () => seq(OLD_BARS).map((i) => `Bar ${i + 1}`);
+function migrate(g) {
+  if (!g.names) {
+    g.names = oldNames(); g.n = OLD_BARS; g.started = true;
+    for (const t of g.teams) t.order = seq(OLD_BARS);
+  }
+  for (const t of g.teams) for (const B of t.bars) { B.cnt = migrateCnt(B.cnt); B.draft = migrateCnt(B.draft); }
+}
+// Namn på barer: 1–8 stycken, alla olika. Ger null om listan inte duger.
+function cleanNames(list) {
+  if (!Array.isArray(list) || !list.length || list.length > MAX_BARS) return null;
+  const n = list.map((x) => (typeof x === "string" ? x.trim().slice(0, 30) : ""));
+  return n.every(Boolean) && new Set(n.map((x) => x.toLowerCase())).size === n.length ? n : null;
+}
+const fits = new Map();
+function missingMemo(T, N) {
+  const k = `${T}x${N}`;
+  if (!fits.has(k)) fits.set(k, missingFor(T, N));
+  return fits.get(k);
 }
 // Bygger om ett återställt spel från grunden. Bara kända fält av rätt typ följer med, allt annat kastas.
-function cleanTeams(list) {
+function cleanTeams(list, N, started) {
   const bad = () => { throw new Error("Ogiltig säkerhetskopia"); };
   const isInt = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
   const counts = (c) => (Array.isArray(c) && c.length === DR.length && c.every((v) => isInt(v, 0, 60)) ? c.slice() : bad());
@@ -66,7 +86,7 @@ function cleanTeams(list) {
     if (!t || typeof t.id !== "string" || !/^[A-Z0-9]{8}$/.test(t.id) || ids.has(t.id)) bad();
     ids.add(t.id);
     const name = typeof t.name === "string" ? t.name.trim().slice(0, 30) : "";
-    if (!name || !isInt(t.size, 1, MAX_SIZE) || !Array.isArray(t.bars) || t.bars.length !== BARS) bad();
+    if (!name || !isInt(t.size, 1, MAX_SIZE) || !Array.isArray(t.bars) || t.bars.length !== N) bad();
     const old = Array.isArray(t.members) ? t.members : [];
     const members = Array.from({ length: t.size }, (_, i) => (typeof old[i] === "string" && old[i].trim().slice(0, 24)) || `Person ${i + 1}`);
     const bars = t.bars.map((B, b) => {
@@ -77,7 +97,8 @@ function cleanTeams(list) {
       const up = migrateCnt(B.draft);
       return { n: B.n, q: B.q.slice(), cnt: counts(migrateCnt(B.cnt)), draft: up ? counts(up) : null, done: B.done === true, kreativ: B.kreativ === true, ovr, shown: B.shown === true };
     });
-    return { id: t.id, name, size: t.size, members, bars };
+    const order = !started ? null : isOrder(t.order, N) ? t.order.slice() : t.order === undefined ? seq(N) : bad();
+    return { id: t.id, name, size: t.size, members, bars, order };
   });
   return teams;
 }
@@ -129,7 +150,7 @@ export class Game {
     this.ctx = ctx;
     this.g = null;
     this.rate = new WeakMap();
-    ctx.blockConcurrencyWhile(async () => { this.g = (await ctx.storage.get("g")) || null; if (this.g) migrate(this.g.teams); });
+    ctx.blockConcurrencyWhile(async () => { this.g = (await ctx.storage.get("g")) || null; if (this.g) migrate(this.g); });
   }
 
   async fetch(req) {
@@ -137,7 +158,7 @@ export class Game {
     if (url.pathname === "/init") {
       if (this.g) return new Response("Finns redan", { status: 409 });
       const { code, key } = await req.json();
-      this.g = { code, key, teams: [], reveal: false, created: Date.now() };
+      this.g = { code, key, teams: [], reveal: false, created: Date.now(), names: BAR_NAMES.slice(), n: BAR_NAMES.length, started: false };
       await this.save();
       await this.ctx.storage.setAlarm(Date.now() + TTL_MS);
       return new Response("ok");
@@ -159,7 +180,8 @@ export class Game {
   // Facit som en gång visats för ett lag ligger kvar, även om nya lag tillkommer.
   markShown() {
     const ts = this.g.teams;
-    for (let b = 0; b < BARS; b++) if (ts.every((t) => t.bars[b].done)) for (const t of ts) t.bars[b].shown = true;
+    if (!this.g.started) return;
+    for (let b = 0; b < this.g.n; b++) if (ts.every((t) => t.bars[b].done)) for (const t of ts) t.bars[b].shown = true;
   }
   async save() { this.markShown(); await this.ctx.storage.put("g", this.g); }
   send(ws, m) { try { ws.send(JSON.stringify(m)); } catch {} }
@@ -224,11 +246,15 @@ export class Game {
     members = this.cleanMembers(members);
     if (!members) return { err: "Lägg till minst en person" };
     const size = members.length;
-    const t = { id: rnd(8), name, size, members, bars: Array.from({ length: BARS }, (_, b) => newBar(size, b)) };
+    const g = this.g;
+    const order = g.started ? fitOrder(g.teams.map((x) => x.order), g.n) : null;
+    const t = { id: rnd(8), name, size, members, bars: seq(g.n).map((b) => newBar(size, b)), order };
     this.g.teams.push(t);
     return t;
   }
-  cur(t) { const i = t.bars.findIndex((B) => !B.done); return i < 0 ? BARS : i; }
+  // Rundan laget är i (0 = första) och baren det är på. Är allt klart är båda lika med antalet barer.
+  leg(t) { const i = t.order ? t.order.findIndex((b) => !t.bars[b].done) : 0; return i < 0 ? this.g.n : i; }
+  cur(t) { if (!t.order) return -1; const i = this.leg(t); return i < this.g.n ? t.order[i] : this.g.n; }
 
   guestAct(m, a, ws) {
     if (m.t === "createTeam") {
@@ -252,7 +278,8 @@ export class Game {
       if (!mem || mem.length !== t.size) return { err: `Laget ska ha ${t.size} namn. Be arrangören ändra antalet.` };
       t.members = mem; return true;
     }
-    const b = int(m.bar, 0, BARS - 1), B = t.bars[b];
+    if (!this.g.started) return { err: "Spelet har inte startat än" };
+    const b = int(m.bar, 0, this.g.n - 1), B = t.bars[b];
     if (b !== this.cur(t)) return { err: B.done ? "Beställningen är redan lagd" : "Den baren är inte öppen" };
     if (m.t === "draft") {
       B.draft = B.draft || DR.map(() => 0);
@@ -277,14 +304,17 @@ export class Game {
     if (m.t === "restore") {
       const s = m.g;
       if (!s || !Array.isArray(s.teams)) return { err: "Ogiltig säkerhetskopia" };
-      try { g.teams = cleanTeams(s.teams); } catch { return { err: "Ogiltig säkerhetskopia" }; }
-      g.reveal = s.reveal === true;
+      const old = s.names === undefined, names = old ? oldNames() : cleanNames(s.names);
+      const n = old ? OLD_BARS : s.n, started = old || s.started === true;
+      if (!names || !Number.isInteger(n) || n < 1 || n > names.length) return { err: "Ogiltig säkerhetskopia" };
+      try { g.teams = cleanTeams(s.teams, n, started); } catch { return { err: "Ogiltig säkerhetskopia" }; }
+      Object.assign(g, { names, n, started, reveal: s.reveal === true });
       return true;
     }
     // Återställer ett lag. Alla andra lag lämnas orörda.
     if (m.t === "restoreTeam") {
       let t;
-      try { [t] = cleanTeams([m.g]); } catch { return { err: "Ogiltig säkerhetskopia" }; }
+      try { [t] = cleanTeams([m.g], g.n, g.started); } catch { return { err: "Ogiltig säkerhetskopia" }; }
       const i = g.teams.findIndex((x) => x.id === t.id), others = g.teams.filter((x) => x.id !== t.id);
       if (i < 0 && g.teams.length >= MAX_TEAMS) return { err: "För många lag" };
       if (others.some((x) => x.name.toLowerCase() === t.name.toLowerCase())) t.name = `${t.name.slice(0, 17)} (återställt)`;
@@ -294,7 +324,33 @@ export class Game {
     }
     const clear = (B) => { B.cnt = DR.map(() => 0); B.done = false; B.kreativ = false; B.ovr = 0; B.shown = false; B.draft = null; };
     if (m.t === "resetAll") { for (const x of g.teams) x.bars.forEach(clear); return true; }
-    if (m.t === "clearTeams") { g.teams = []; return true; }
+    if (m.t === "clearTeams") { g.teams = []; g.started = false; return true; }
+    // Barlistan. Efter start går det bara att byta namn.
+    if (m.t === "bars") {
+      const names = cleanNames(m.names);
+      if (!names) return { err: "Varje bar behöver ett eget namn" };
+      if (g.started && names.length !== g.names.length) return { err: "Efter start går det bara att byta namn" };
+      g.names = names;
+      if (!g.started) {
+        g.n = int(m.n, 1, names.length);
+        for (const t of g.teams) t.bars = seq(g.n).map((b) => t.bars[b] || newBar(t.size, b));
+      }
+      return true;
+    }
+    if (m.t === "start") {
+      if (g.started) return { err: "Spelet har redan startat" };
+      if (!g.teams.length) return { err: "Det finns inga lag än" };
+      const orders = makeOrders(g.teams.length, g.n);
+      g.teams.forEach((t, i) => { t.order = orders[i]; t.bars.forEach(clear); });
+      g.started = true;
+      return true;
+    }
+    if (m.t === "unstart") {
+      if (g.teams.some((t) => t.bars.some((B) => B.done))) return { err: "Ett lag har redan beställt" };
+      for (const t of g.teams) { t.order = null; t.bars.forEach(clear); }
+      g.started = false;
+      return true;
+    }
     const t = this.team(m.team);
     if (!t) return { err: "Laget finns inte" };
     if (m.t === "resetTeam") { t.bars.forEach(clear); return true; }
@@ -319,7 +375,8 @@ export class Game {
       t.bars = t.bars.map((B, b) => (B.done ? B : newBar(t.size, b)));
       return true;
     }
-    const b = int(m.bar, 0, BARS - 1), B = t.bars[b];
+    if (!g.started) return { err: "Starta spelet först" };
+    const b = int(m.bar, 0, g.n - 1), B = t.bars[b];
     if (m.t === "redraw") { if (B.done) return { err: "Baren är redan klar" }; t.bars[b] = newBar(t.size, b); return true; }
     if (m.t === "reopen") { B.done = false; B.shown = false; return true; }
     if (m.t === "setDone") { if (tot(B) <= 0) return { err: "Beställningen är tom" }; B.done = true; B.draft = null; return true; }
@@ -337,13 +394,13 @@ export class Game {
   view(a) {
     const g = this.g, host = a.role === "host";
     const teams = g.teams.map((t) => {
-      const cur = this.cur(t), own = host || t.id === a.team;
+      const cur = this.cur(t), leg = this.leg(t), own = host || t.id === a.team;
       const members = t.members && t.members.length === t.size ? t.members : Array.from({ length: t.size }, (_, i) => `Person ${i + 1}`);
-      const base = { id: t.id, name: t.name, size: t.size, members, cur, total: total(t), slag: t.bars.map((B, b) => slag(B, b)) };
+      const base = { id: t.id, name: t.name, size: t.size, members, cur, leg, order: t.order, total: total(t), slag: t.bars.map((B, b) => slag(B, b)) };
       if (!own) return base;
       base.bars = t.bars.map((B, b) => {
-        const open = host || b <= cur || g.reveal;
-        const show = host || g.reveal || (B.done && B.shown);
+        const open = host || B.done || b === cur || (g.reveal && g.started);
+        const show = host || (g.reveal && g.started) || (B.done && B.shown);
         const o = { n: B.n, done: B.done, cnt: B.cnt, total: tot(B), kreativ: B.kreativ, ovr: B.ovr, slag: slag(B, b) };
         if (b === cur) o.draft = B.draft || null;
         if (open) o.qs = B.q.map((i) => Q[b][i][0]);
@@ -353,8 +410,12 @@ export class Game {
       });
       return base;
     });
-    const v = { t: "state", role: a.role, team: a.team, code: g.code, reveal: g.reveal, bars: BARS, dr: DR, teams };
-    if (host) v.raw = { teams: g.teams, reveal: g.reveal };
+    const v = { t: "state", role: a.role, team: a.team, code: g.code, reveal: g.reveal, started: g.started, bars: g.n, names: g.names.slice(0, g.n), dr: DR, teams };
+    if (host) {
+      v.raw = { teams: g.teams, reveal: g.reveal, names: g.names, n: g.n, started: g.started };
+      // Före start: hur många gånger ett lag skulle sakna ett nytt lag att möta, för varje antal barer.
+      if (!g.started) v.miss = g.names.map((_, i) => missingMemo(g.teams.length, i + 1));
+    }
     return v;
   }
 }

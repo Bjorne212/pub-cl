@@ -29,5 +29,6 @@ npx wrangler dev
 - `public/qrcode.min.js` – ritar QR-koden (qrcodejs 1.0.0 av davidshimjs, MIT-licens)
 - `public/_headers` – säkerhetsregler för webbläsaren
 - `src/worker.js` – spelrummet: lag, gåtor, beställningar och slag
-- `src/riddles.js` – gåtorna (20 per bar) och dryckesvolymerna
+- `src/riddles.js` – barerna, gåtorna (20 per bar) och dryckesvolymerna
+- `src/schedule.js` – vilket lag som är på vilken bar i vilken runda
 - `wrangler.jsonc` – Cloudflare-inställningar
