@@ -24,7 +24,10 @@ npx wrangler dev
 
 ## Filer
 
-- `public/index.html` – appen (värd och lag)
+- `public/index.html` – sidan och utseendet
+- `public/app.js` – appen (värd och lag)
+- `public/qrcode.min.js` – ritar QR-koden (qrcodejs 1.0.0 av davidshimjs, MIT-licens)
+- `public/_headers` – säkerhetsregler för webbläsaren
 - `src/worker.js` – spelrummet: lag, gåtor, beställningar och slag
 - `src/riddles.js` – gåtorna (20 per bar) och dryckesvolymerna
 - `wrangler.jsonc` – Cloudflare-inställningar

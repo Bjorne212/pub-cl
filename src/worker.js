@@ -4,6 +4,10 @@ const BARS = 5;
 const MAX_SIZE = 20;
 const MAX_TEAMS = 60;
 const TTL_MS = 48 * 3600 * 1000; // rummet raderas 48 h efter att spelet skapades
+const MAX_SOCKETS = 500;             // anslutningar per spel
+const MAX_TEAMS_PER_PHONE = 5;
+const MSG_BURST = 80, MSG_PER_SEC = 20; // meddelanden per anslutning
+const MAX_MSG = 4096, MAX_HOST_MSG = 512 * 1024; // tecken per meddelande
 const ALPH = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
 const rnd = (n) => Array.from(crypto.getRandomValues(new Uint8Array(n)), (b) => ALPH[b % ALPH.length]).join("");
@@ -41,15 +45,40 @@ function draw(n, b) {
   }
   return Q[b].map((_, i) => i).slice(0, n);
 }
+function migrateCnt(c) {
+  const map = Array.isArray(c) && OLD_DR[c.length];
+  if (!map) return c;
+  const n = DR.map(() => 0);
+  c.forEach((v, i) => { n[map[i]] = v; });
+  return n;
+}
 function migrate(teams) {
-  const up = (c) => {
-    const map = Array.isArray(c) && OLD_DR[c.length];
-    if (!map) return c;
-    const n = DR.map(() => 0);
-    c.forEach((v, i) => { n[map[i]] = v; });
-    return n;
-  };
-  for (const t of teams) for (const B of t.bars) { B.cnt = up(B.cnt); B.draft = up(B.draft); }
+  for (const t of teams) for (const B of t.bars) { B.cnt = migrateCnt(B.cnt); B.draft = migrateCnt(B.draft); }
+}
+// Bygger om ett återställt spel från grunden. Bara kända fält av rätt typ följer med, allt annat kastas.
+function cleanTeams(list) {
+  const bad = () => { throw new Error("Ogiltig säkerhetskopia"); };
+  const isInt = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
+  const counts = (c) => (Array.isArray(c) && c.length === DR.length && c.every((v) => isInt(v, 0, 60)) ? c.slice() : bad());
+  if (!Array.isArray(list) || list.length > MAX_TEAMS) bad();
+  const ids = new Set();
+  const teams = list.map((t) => {
+    if (!t || typeof t.id !== "string" || !/^[A-Z0-9]{8}$/.test(t.id) || ids.has(t.id)) bad();
+    ids.add(t.id);
+    const name = typeof t.name === "string" ? t.name.trim().slice(0, 30) : "";
+    if (!name || !isInt(t.size, 1, MAX_SIZE) || !Array.isArray(t.bars) || t.bars.length !== BARS) bad();
+    const old = Array.isArray(t.members) ? t.members : [];
+    const members = Array.from({ length: t.size }, (_, i) => (typeof old[i] === "string" && old[i].trim().slice(0, 24)) || `Person ${i + 1}`);
+    const bars = t.bars.map((B, b) => {
+      if (!B || !isInt(B.n, 1, MAX_SIZE) || !Array.isArray(B.q) || B.q.length !== B.n) bad();
+      if (!B.q.every((i) => isInt(i, 0, Q[b].length - 1)) || new Set(B.q).size !== B.n) bad();
+      const ovr = B.ovr || 0;
+      if (!isInt(ovr, -20, 20)) bad();
+      const up = migrateCnt(B.draft);
+      return { n: B.n, q: B.q.slice(), cnt: counts(migrateCnt(B.cnt)), draft: up ? counts(up) : null, done: B.done === true, kreativ: B.kreativ === true, ovr, shown: B.shown === true };
+    });
+    return { id: t.id, name, size: t.size, members, bars };
+  });
   return teams;
 }
 const newBar = (n, b) => ({ n, q: draw(n, b), cnt: DR.map(() => 0), done: false, kreativ: false, ovr: 0 });
@@ -64,10 +93,19 @@ function slag(B, b) {
 }
 const total = (t) => t.bars.reduce((s, B, b) => s + (slag(B, b) ?? 0), 0);
 
+// Gränser per besökare. Höga nog för att alla på en bar delar samma wifi-adress.
+async function limited(rl, req) {
+  if (!rl) return false;
+  const { success } = await rl.limit({ key: req.headers.get("cf-connecting-ip") || "lokal" });
+  return !success;
+}
+const tooMany = () => new Response("För många försök. Vänta en minut.", { status: 429, headers: { "Retry-After": "60" } });
+
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
     if (url.pathname === "/api/create" && req.method === "POST") {
+      if (await limited(env.CREATE_LIMIT, req)) return tooMany();
       for (let i = 0; i < 5; i++) {
         const code = rnd(6), key = rnd(20);
         const stub = env.GAME.get(env.GAME.idFromName(code));
@@ -79,6 +117,7 @@ export default {
     const m = url.pathname.match(/^\/ws\/([A-Z0-9]{6})$/);
     if (m) {
       if (req.headers.get("Upgrade") !== "websocket") return new Response("Kräver WebSocket", { status: 426 });
+      if (await limited(env.CONNECT_LIMIT, req)) return tooMany();
       return env.GAME.get(env.GAME.idFromName(m[1])).fetch(req);
     }
     return env.ASSETS.fetch(req);
@@ -89,6 +128,7 @@ export class Game {
   constructor(ctx) {
     this.ctx = ctx;
     this.g = null;
+    this.rate = new WeakMap();
     ctx.blockConcurrencyWhile(async () => { this.g = (await ctx.storage.get("g")) || null; if (this.g) migrate(this.g.teams); });
   }
 
@@ -104,6 +144,7 @@ export class Game {
     }
     const [client, server] = Object.values(new WebSocketPair());
     if (!this.g) { server.accept(); server.close(4404, "Spelet finns inte"); return new Response(null, { status: 101, webSocket: client }); }
+    if (this.ctx.getWebSockets().filter((w) => w.readyState === 1).length >= MAX_SOCKETS) return new Response("Spelet är fullt", { status: 503 });
     this.ctx.acceptWebSocket(server);
     server.serializeAttachment({ role: "guest", team: null });
     return new Response(null, { status: 101, webSocket: client });
@@ -124,9 +165,27 @@ export class Game {
   send(ws, m) { try { ws.send(JSON.stringify(m)); } catch {} }
   broadcast() { for (const ws of this.ctx.getWebSockets()) this.send(ws, this.view(ws.deserializeAttachment() || {})); }
 
+  // Svara när telefonen stänger, så att gamla anslutningar inte ligger kvar.
+  webSocketClose(ws) { try { ws.close(1000); } catch {} }
+
+  // Sant om anslutningen skickar för mycket. Telefonen ansluter igen av sig själv.
+  flooding(ws) {
+    const now = Date.now(), r = this.rate.get(ws) || { n: MSG_BURST, at: now };
+    r.n = Math.min(MSG_BURST, r.n + ((now - r.at) / 1000) * MSG_PER_SEC) - 1;
+    r.at = now;
+    this.rate.set(ws, r);
+    return r.n < 0;
+  }
+
   async webSocketMessage(ws, raw) {
+    const host = (ws.deserializeAttachment() || {}).role === "host";
+    if (typeof raw !== "string" || raw.length > (host ? MAX_HOST_MSG : MAX_MSG) || this.flooding(ws)) {
+      try { ws.close(1008, "För många eller för stora meddelanden"); } catch {}
+      return;
+    }
     if (!this.g) { try { ws.close(4404, "Spelet finns inte"); } catch {} return; }
     let m; try { m = JSON.parse(raw); } catch { return; }
+    if (!m || typeof m !== "object") return;
     const a = ws.deserializeAttachment() || { role: "guest", team: null };
     if (m.t === "hello") {
       if (m.key) { if (m.key !== this.g.key) return this.send(ws, { t: "err", msg: "Fel värdnyckel", fatal: true }); a.role = "host"; }
@@ -173,8 +232,10 @@ export class Game {
 
   guestAct(m, a, ws) {
     if (m.t === "createTeam") {
+      if ((a.made || 0) >= MAX_TEAMS_PER_PHONE) return { err: "Den här telefonen har skapat för många lag" };
       const t = this.addTeam(m.name, m.members);
       if (t.err) return t;
+      a.made = (a.made || 0) + 1;
       a.team = t.id; ws.serializeAttachment(a);
       return true;
     }
@@ -216,7 +277,19 @@ export class Game {
     if (m.t === "restore") {
       const s = m.g;
       if (!s || !Array.isArray(s.teams)) return { err: "Ogiltig säkerhetskopia" };
-      g.teams = migrate(s.teams); g.reveal = !!s.reveal;
+      try { g.teams = cleanTeams(s.teams); } catch { return { err: "Ogiltig säkerhetskopia" }; }
+      g.reveal = s.reveal === true;
+      return true;
+    }
+    // Återställer ett lag. Alla andra lag lämnas orörda.
+    if (m.t === "restoreTeam") {
+      let t;
+      try { [t] = cleanTeams([m.g]); } catch { return { err: "Ogiltig säkerhetskopia" }; }
+      const i = g.teams.findIndex((x) => x.id === t.id), others = g.teams.filter((x) => x.id !== t.id);
+      if (i < 0 && g.teams.length >= MAX_TEAMS) return { err: "För många lag" };
+      if (others.some((x) => x.name.toLowerCase() === t.name.toLowerCase())) t.name = `${t.name.slice(0, 17)} (återställt)`;
+      t.bars.forEach((B, b) => { if (others.some((x) => x.bars[b].kreativ)) B.kreativ = false; }); // en per bar
+      if (i < 0) g.teams.push(t); else g.teams[i] = t;
       return true;
     }
     const clear = (B) => { B.cnt = DR.map(() => 0); B.done = false; B.kreativ = false; B.ovr = 0; B.shown = false; B.draft = null; };
