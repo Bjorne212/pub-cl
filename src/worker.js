@@ -1,4 +1,4 @@
-import { DR, Q } from "./riddles.js";
+import { DR, OLD_DR, Q } from "./riddles.js";
 
 const BARS = 5;
 const MAX_SIZE = 20;
@@ -10,26 +10,26 @@ const rnd = (n) => Array.from(crypto.getRandomValues(new Uint8Array(n)), (b) => 
 const int = (v, lo, hi) => { v = Math.round(Number(v)); return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : lo; };
 
 // Minsta antal alkoholdrycker som krävs för att nå en volym (läsk är fri).
-const ALC = DR.filter((d) => d[2]).map((d) => d[1]);
+const ALC = DR.filter((d) => d[2]), FREE = DR.findIndex((d) => !d[2] && !d[3]), FCL = DR[FREE][1];
 const MAXV = 4000, INF = 1e9, minA = new Array(MAXV).fill(INF);
 minA[0] = 0;
 for (let v = 1; v < MAXV; v++) {
-  let m = v >= 33 ? minA[v - 33] : INF;
-  for (const d of ALC) if (v >= d) m = Math.min(m, minA[v - d] + 1);
+  let m = v >= FCL ? minA[v - FCL] : INF;
+  for (const d of ALC) if (v >= d[1]) m = Math.min(m, minA[v - d[1]] + d[2]);
   minA[v] = m;
 }
 function combo(v) {
   const c = DR.map(() => 0);
   while (v > 0) {
-    if (v >= 33 && minA[v - 33] === minA[v]) { c[1]++; v -= 33; continue; }
+    if (v >= FCL && minA[v - FCL] === minA[v]) { c[FREE]++; v -= FCL; continue; }
     let ok = false;
     for (let i = 0; i < DR.length; i++) {
       const d = DR[i];
-      if (d[2] && v >= d[1] && minA[v - d[1]] + 1 === minA[v]) { c[i]++; v -= d[1]; ok = true; break; }
+      if (d[2] && v >= d[1] && minA[v - d[1]] + d[2] === minA[v]) { c[i]++; v -= d[1]; ok = true; break; }
     }
     if (!ok) break;
   }
-  return c.map((n, i) => (n ? `${n} ${DR[i][0].toLowerCase()}` : "")).filter(Boolean).join(", ");
+  return c.map((n, i) => (n ? `${n} ${DR[i][0].toLowerCase()} ${DR[i][1]} cl` : "")).filter(Boolean).join(", ");
 }
 function draw(n, b) {
   const pool = Q[b].map((_, i) => i);
@@ -41,10 +41,20 @@ function draw(n, b) {
   }
   return Q[b].map((_, i) => i).slice(0, n);
 }
+function migrate(teams) {
+  const up = (c) => {
+    const map = Array.isArray(c) && OLD_DR[c.length];
+    if (!map) return c;
+    const n = DR.map(() => 0);
+    c.forEach((v, i) => { n[map[i]] = v; });
+    return n;
+  };
+  for (const t of teams) for (const B of t.bars) { B.cnt = up(B.cnt); B.draft = up(B.draft); }
+  return teams;
+}
 const newBar = (n, b) => ({ n, q: draw(n, b), cnt: DR.map(() => 0), done: false, kreativ: false, ovr: 0 });
 const par = (B, b) => B.q.reduce((s, i) => s + Q[b][i][1], 0);
 const tot = (B) => B.cnt.reduce((s, n, i) => s + n * DR[i][1], 0);
-const alc = (B) => B.cnt.reduce((s, n, i) => s + (DR[i][2] ? n : 0), 0);
 function slag(B, b) {
   if (!B.done) return null;
   const dev = Math.abs(tot(B) - par(B, b)) / B.n;
@@ -79,7 +89,7 @@ export class Game {
   constructor(ctx) {
     this.ctx = ctx;
     this.g = null;
-    ctx.blockConcurrencyWhile(async () => { this.g = (await ctx.storage.get("g")) || null; });
+    ctx.blockConcurrencyWhile(async () => { this.g = (await ctx.storage.get("g")) || null; if (this.g) migrate(this.g.teams); });
   }
 
   async fetch(req) {
@@ -105,7 +115,12 @@ export class Game {
     for (const ws of this.ctx.getWebSockets()) try { ws.close(4404, "Spelet har avslutats"); } catch {}
   }
 
-  async save() { await this.ctx.storage.put("g", this.g); }
+  // Facit som en gång visats för ett lag ligger kvar, även om nya lag tillkommer.
+  markShown() {
+    const ts = this.g.teams;
+    for (let b = 0; b < BARS; b++) if (ts.every((t) => t.bars[b].done)) for (const t of ts) t.bars[b].shown = true;
+  }
+  async save() { this.markShown(); await this.ctx.storage.put("g", this.g); }
   send(ws, m) { try { ws.send(JSON.stringify(m)); } catch {} }
   broadcast() { for (const ws of this.ctx.getWebSockets()) this.send(ws, this.view(ws.deserializeAttachment() || {})); }
 
@@ -122,7 +137,17 @@ export class Game {
     let r;
     try { r = a.role === "host" ? this.hostAct(m) : this.guestAct(m, a, ws); } catch (e) { r = { err: "Något gick fel" }; }
     if (r && r.err) return this.send(ws, { t: "err", msg: r.err });
+    if (r && r.draft) { await this.save(); return this.sendDraft(r, m); }
     if (r) { await this.save(); this.broadcast(); }
+  }
+
+  // Påbörjad beställning skickas bara till lagets egna telefoner, inte till hela rummet.
+  sendDraft(r, m) {
+    const msg = { t: "draft", team: r.team, bar: r.bar, cnt: r.draft, id: String(m.id || "").slice(0, 16), s: int(m.s, 0, 1e9) };
+    for (const x of this.ctx.getWebSockets()) {
+      const xa = x.deserializeAttachment() || {};
+      if (xa.role !== "host" && xa.team === r.team) this.send(x, msg);
+    }
   }
 
   team(id) { return this.g.teams.find((t) => t.id === id); }
@@ -168,13 +193,17 @@ export class Game {
     }
     const b = int(m.bar, 0, BARS - 1), B = t.bars[b];
     if (b !== this.cur(t)) return { err: B.done ? "Beställningen är redan lagd" : "Den baren är inte öppen" };
+    if (m.t === "draft") {
+      B.draft = B.draft || DR.map(() => 0);
+      B.draft[int(m.i, 0, DR.length - 1)] = int(m.n, 0, 60);
+      return { draft: B.draft, team: t.id, bar: b };
+    }
     if (m.t === "order") {
       if (!Array.isArray(m.cnt) || m.cnt.length !== DR.length) return { err: "Ogiltig beställning" };
       const cnt = m.cnt.map((v) => int(v, 0, 60));
       const tmp = { cnt };
       if (tot(tmp) <= 0) return { err: "Beställningen är tom" };
-      if (alc(tmp) > B.n) return { err: `Högst ${B.n} alkoholdrycker` };
-      B.cnt = cnt; B.done = true;
+      B.cnt = cnt; B.done = true; B.draft = null;
       return true;
     }
     return false;
@@ -187,10 +216,10 @@ export class Game {
     if (m.t === "restore") {
       const s = m.g;
       if (!s || !Array.isArray(s.teams)) return { err: "Ogiltig säkerhetskopia" };
-      g.teams = s.teams; g.reveal = !!s.reveal;
+      g.teams = migrate(s.teams); g.reveal = !!s.reveal;
       return true;
     }
-    const clear = (B) => { B.cnt = DR.map(() => 0); B.done = false; B.kreativ = false; B.ovr = 0; };
+    const clear = (B) => { B.cnt = DR.map(() => 0); B.done = false; B.kreativ = false; B.ovr = 0; B.shown = false; B.draft = null; };
     if (m.t === "resetAll") { for (const x of g.teams) x.bars.forEach(clear); return true; }
     if (m.t === "clearTeams") { g.teams = []; return true; }
     const t = this.team(m.team);
@@ -219,8 +248,8 @@ export class Game {
     }
     const b = int(m.bar, 0, BARS - 1), B = t.bars[b];
     if (m.t === "redraw") { if (B.done) return { err: "Baren är redan klar" }; t.bars[b] = newBar(t.size, b); return true; }
-    if (m.t === "reopen") { B.done = false; return true; }
-    if (m.t === "setDone") { if (tot(B) <= 0) return { err: "Beställningen är tom" }; B.done = true; return true; }
+    if (m.t === "reopen") { B.done = false; B.shown = false; return true; }
+    if (m.t === "setDone") { if (tot(B) <= 0) return { err: "Beställningen är tom" }; B.done = true; B.draft = null; return true; }
     if (m.t === "resetBar") { clear(B); return true; }
     if (m.t === "ovrStep") { B.ovr = int((B.ovr || 0) + Number(m.d), -20, 20); return true; }
     if (m.t === "cnt") { const i = int(m.i, 0, DR.length - 1); B.cnt[i] = int(B.cnt[i] + Number(m.d), 0, 60); return true; }
@@ -234,7 +263,6 @@ export class Game {
 
   view(a) {
     const g = this.g, host = a.role === "host";
-    const allDone = Array.from({ length: BARS }, (_, b) => g.teams.every((t) => t.bars[b].done));
     const teams = g.teams.map((t) => {
       const cur = this.cur(t), own = host || t.id === a.team;
       const members = t.members && t.members.length === t.size ? t.members : Array.from({ length: t.size }, (_, i) => `Person ${i + 1}`);
@@ -242,8 +270,9 @@ export class Game {
       if (!own) return base;
       base.bars = t.bars.map((B, b) => {
         const open = host || b <= cur || g.reveal;
-        const show = host || g.reveal || (B.done && allDone[b]);
-        const o = { n: B.n, done: B.done, cnt: B.cnt, total: tot(B), alc: alc(B), kreativ: B.kreativ, ovr: B.ovr, slag: slag(B, b) };
+        const show = host || g.reveal || (B.done && B.shown);
+        const o = { n: B.n, done: B.done, cnt: B.cnt, total: tot(B), kreativ: B.kreativ, ovr: B.ovr, slag: slag(B, b) };
+        if (b === cur) o.draft = B.draft || null;
         if (open) o.qs = B.q.map((i) => Q[b][i][0]);
         if (show) { o.facit = B.q.map((i) => Q[b][i][1]); o.par = par(B, b); }
         if (host) o.combo = combo(par(B, b));

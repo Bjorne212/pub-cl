@@ -1,4 +1,4 @@
-# B.B.C
+# pubcl
 
 Barrunda med gåtor och centiliter. Statisk app och ett tillfälligt spelrum på Cloudflare (Worker + Durable Object). Inga konton och ingen databas att koppla in. Varje spel lever i sitt rum och raderas automatiskt 48 timmar efter att det skapades.
 
