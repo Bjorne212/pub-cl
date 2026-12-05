@@ -7,7 +7,7 @@ const saveL=()=>{try{localStorage.setItem(LS,JSON.stringify(L))}catch(e){}try{hi
 addEventListener("hashchange",()=>location.reload());
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const $=id=>document.getElementById(id);
-let ME={},ws=null,V=null,online=false,retry=0,tab=null,hostBar=0,confirmKey=null,SW=null,wd=0,okT=null,P={k:"",v:{}},seq=0,resend=false,pd=false,pdT=0,pq=[],pendingCreate=false;
+let ME={},ws=null,V=null,online=false,retry=0,tab=null,hostBar=0,confirmKey=null,SW=null,wd=0,okT=null,sending=null,P={k:"",v:{}},seq=0,resend=false,pd=false,pdT=0,pq=[],pendingCreate=false;
 const CID=Math.random().toString(36).slice(2,12);
 {const u=new URLSearchParams(location.search),h=new URLSearchParams(location.hash.slice(1));
 const hc=(h.get("c")||"").toUpperCase(),uc=(u.get("c")||"").toUpperCase();
@@ -27,13 +27,14 @@ const s=new WebSocket((location.protocol==="https:"?"wss://":"ws://")+location.h
 setTimeout(()=>{if(ws===s&&s.readyState===0)connect()},8000);
 s.onopen=()=>{if(ws!==s)return;retry=0;online=true;resend=true;send({t:"hello",key:L.key||undefined,team:L.team||undefined});render()};
 s.onmessage=e=>{if(ws!==s)return;clearTimeout(wd);wd=0;if(pd){pq.push(()=>s.onmessage(e));return}let m;try{m=JSON.parse(e.data)}catch(x){return}
-if(m.t==="err"){okT=null;toast(m.msg);if(m.fatal){L={};saveL();s.close();render()}return}
+if(m.t==="err"){okT=null;sending=null;toast(m.msg);if(m.fatal){L={};saveL();s.close();render()}return}
 if(m.t==="draft"){onDraft(m);return}
-if(m.t!=="state")return;const pt=me();V=m;if(okT){toast(okT);okT=null}
+if(m.t!=="state")return;const pt=me(),was=V?V.started:true;V=m;if(okT){toast(okT);okT=null}
 if(m.role!=="host"){if(L.team&&!m.teams.some(t=>t.id===L.team)){L.team=null;L.person=null;saveL()}if(m.team&&!L.team){L.team=m.team;L.person=null;saveL()}}
 if(m.raw)keep(m.raw);
 const t=me();if(resend&&t&&t.bars){resend=false;if(P.k===dk(t))for(const i in P.v)pushDraft(t,i)}
-render();if(tab==="bar"&&pt&&t&&pt.id===t.id&&t.leg>pt.leg)scrollTo(0,0)};
+if(t&&sending!==t.id+":"+t.leg)sending=null;
+render();if(pt&&t&&pt.id===t.id&&t.bars&&t.leg>pt.leg){if(tab==="bar")scrollTo(0,0);popOrder(t,pt)}else if(!was&&m.started&&t&&t.bars)popStart(t)};
 s.onclose=e=>{if(ws!==s)return;online=false;if(e.code===4404){toast(e.reason||"Spelet finns inte");L={};saveL();V=null;render();return}
 render();setTimeout(()=>{if(ws===s)connect()},Math.min(8000,600*2**retry++))}}
 // Uppdateringar väntar medan ett finger är nere. Annars byts knappen ut under trycket och trycket går förlorat.
@@ -105,7 +106,7 @@ const barName=b=>V.names[b]||"Bar "+(b+1);
 const whereText=t=>!V.started?"väntar på start":t.cur>=V.bars?"klart":"på "+barName(t.cur);
 const rivals=(t,b)=>{const r=t.order.indexOf(b);return V.teams.filter(x=>x.id!==t.id&&x.order&&x.order[r]===b).map(x=>x.name)};
 const listText=a=>a.length<2?a.join(""):a.slice(0,-1).join(", ")+" och "+a[a.length-1];
-const meetText=(t,b)=>{const r=rivals(t,b);return r.length?"Ni möter "+listText(r):"Inget annat lag här den här rundan"};
+const meetText=(t,b)=>{if(isFinal(b))return "Sista baren. Alla lag möts här";const r=rivals(t,b);return r.length?"Ni möter "+listText(r):"Inget annat lag här den här rundan"};
 const routeHtml=t=>!t.order?"":`<h2>Er rutt</h2><div class="lines">${t.order.map((b,i)=>{const s=t.bars[b].done?"klar":b===t.cur?"nu":"";return `<div class="rt ${b===t.cur?"on":""}"><span><b>${i+1}. ${esc(barName(b))}</b><small>${esc(meetText(t,b))}</small></span><span class="mut">${s}</span></div>`}).join("")}</div>`;
 const cntText=c=>c.map((n,i)=>n?`${n} ${V.dr[i][0].toLowerCase()} ${V.dr[i][1]} cl`:"").filter(Boolean).join(", ")||"inget";
 function rulesHtml(){return `<div class="rules"><p>Varje person i laget får en gåta per bar. Svaret är ett antal cl, och lagets mål är summan av alla svar.</p><p>Laget beställer så nära målet som möjligt. Ni får beställa vad ni vill och hur mycket ni vill, men målet går alltid att nå med högst en alkoholdryck per person.</p><p>${V.dr.map(d=>`${esc(d[0])} ${d[1]} cl`).join(" · ")}</p><p>Avvikelse per person = |beställt − rätt svar| ÷ antal personer. Exakt rätt ger −1 slag, upp till 5 cl ger 0, sedan +1 slag för varje påbörjad 5 cl.</p><p>Kreativast beställning på varje bar ger −2 slag. Arrangören kan också ge extra slag för lekar och straff.</p><p>Varje lag får en egen rutt mellan barerna, så att ni så långt det går möter ett nytt lag på varje bar.</p><p>Beställningen räknas direkt och öppnar nästa bar. Lägst antal slag efter ${V.bars} barer vinner.</p></div>`}
@@ -148,16 +149,17 @@ ${V.dr.map((x,i)=>`<div class="step"><span>${esc(x[0])}<small>${x[1]} cl${x[3]?"
 <div class="sum"><div class="tot"><span>Totalt</span><b id="dt">${T} cl</b></div>
 <div class="mut">Målet går att nå med högst ${B.n} ${B.n===1?"alkoholdryck":"alkoholdrycker"}.</div></div>
 ${confirmKey===ck?`<div class="confirm"><p><b>Lägga ${T} cl?</b> Beställningen räknas direkt och kan inte ändras.${t.leg+1<V.bars?" Nästa bar öppnas.":""}</p><div class="row"><button class="btn o" data-act="nocf">Avbryt</button><button class="btn r" data-act="order">Lägg</button></div></div>`
-:`<button class="btn r" id="dord" data-act="cf" data-k="${ck}" ${T?"":"disabled"}>Lägg beställning</button>`}`}
+:sending===t.id+":"+t.leg?`<button class="btn r" id="dord" disabled>Skickar …</button>`:`<button class="btn r" id="dord" data-act="cf" data-k="${ck}" ${T?"":"disabled"}>Lägg beställning</button>`}`}
 // Placeringen räknas på snitt per klar bar, så att tempot inte påverkar. Lag utan klar bar ligger sist utan placering.
 const barsDone=t=>t.slag.filter(s=>s!=null).length;
 const cmpAvg=(a,b)=>a.total*barsDone(b)-b.total*barsDone(a);
+// Slag i den ordning laget besökte barerna: kolumn 1 är lagets första bar, vilken den än är.
+const bySlag=t=>t.order?t.order.map(b=>t.slag[b]):Array.from({length:V.bars},()=>null);
 function standings(){const pl=V.teams.filter(barsDone).sort(cmpAvg),r=[...pl,...V.teams.filter(t=>!barsDone(t))];
 const av=t=>{const n=Math.round(t.total/barsDone(t)*10)/10;return (n>0?"+":n<0?"−":"")+String(Math.abs(n)).replace(".",",")};
-return `<h1>Ställning</h1>${r.length?`<table style="--n:${V.bars}"><thead><tr><th></th><th>Lag</th>${V.names.map((_,b)=>`<th class="s" style="grid-column:${b+2}">${b+1}</th>`).join("")}<th class="t">Tot</th></tr></thead><tbody>
-${r.map(t=>{const n=barsDone(t);return `<tr class="${t.id===L.team?"me":""}"><td>${n?1+pl.filter(x=>cmpAvg(x,t)<0).length:"–"}</td><td>${esc(t.name)}<small>${esc(whereText(t))}${n?` · snitt ${av(t)}`:""}</small></td>${t.slag.map((s,b)=>`<td class="s" style="grid-column:${b+2}">${s==null?"":sv(s)}</td>`).join("")}<td class="t">${n?sv(t.total):"–"}</td></tr>`}).join("")}</tbody></table>
-<p class="mut" style="margin-top:12px">${V.names.map((n,b)=>`${b+1} ${esc(n)}`).join(" · ")}</p>
-<p class="mut">Lägst snitt per klar bar leder, så snabba och långsamma lag jämförs lika. När alla är klara vinner lägst antal slag. Lag utan klar bar får placering efter sin första beställning.</p>`:`<p class="mut">Inga lag ännu.</p>`}`}
+return `<h1>Ställning</h1>${r.length?`<table style="--n:${V.bars}"><thead><tr><th></th><th>Lag</th>${Array.from({length:V.bars},(_,b)=>`<th class="s" style="grid-column:${b+2}">${b+1}</th>`).join("")}<th class="t">Tot</th></tr></thead><tbody>
+${r.map(t=>{const n=barsDone(t);return `<tr class="${t.id===L.team?"me":""}"><td>${n?1+pl.filter(x=>cmpAvg(x,t)<0).length:"–"}</td><td>${esc(t.name)}<small>${esc(whereText(t))}${n?` · snitt ${av(t)}`:""}</small></td>${bySlag(t).map((s,b)=>`<td class="s" style="grid-column:${b+2}">${s==null?"":sv(s)}</td>`).join("")}<td class="t">${n?sv(t.total):"–"}</td></tr>`}).join("")}</tbody></table>
+<p class="mut" style="margin-top:12px">Lägst snitt per klar bar leder, så snabba och långsamma lag jämförs lika. När alla är klara vinner lägst antal slag. Lag utan klar bar får placering efter sin första beställning.</p>`:`<p class="mut">Inga lag ännu.</p>`}`}
 function hostTeams(){return `<h1>Lag <span class="mut" style="font-size:20px">${V.teams.length}</span></h1>
 ${V.started?"":`<p class="mut">Spelet har inte startat. Välj barer och starta när alla lag är med.</p><button class="btn o" data-tab="barer">Till barer och start</button>`}
 <div>${V.teams.map(t=>`<details class="tc"><summary><span><b>${esc(t.name)}</b><br><span class="mut">${t.size} pers · ${esc(whereText(t))}</span></span><span class="st"><b>${sv(t.total)}</b> slag</span></summary><div>
@@ -171,20 +173,31 @@ ${confirmKey==="del"+t.id?`<div class="row"><button class="btn o" data-act="nocf
 <h2>Hela spelet</h2>
 ${confirmKey==="ra"?`<div class="confirm"><p><b>Nollställa alla lags poäng?</b> Beställningar, bonusar och extra slag raderas. Lagen och gåtorna finns kvar.</p><div class="row"><button class="btn o" data-act="nocf">Avbryt</button><button class="btn r" data-act="resetAll">Nollställ</button></div></div>`:`<button class="btn o" data-act="cf" data-k="ra">Nollställ alla poäng</button>`}
 ${confirmKey==="ct"?`<div class="confirm"><p><b>Ta bort alla lag?</b> Allt raderas och lagen får gå med igen.</p><div class="row"><button class="btn o" data-act="nocf">Avbryt</button><button class="btn r" data-act="clearTeams">Ta bort alla</button></div></div>`:`<button class="btn o" data-act="cf" data-k="ct">Ta bort alla lag</button>`}`}
-// Barlistan. Före start går det att lägga till, ta bort och flytta barer. Efter start bara byta namn.
+// Barlistan. Före start går det att lägga till och ta bort barer. Efter start bara byta namn.
 function barEd(){const names=V.raw.names,open=!V.started,a=syncEd("bars",names,open);
-return `<form data-bars="1"><div class="mem">${a.map((v,i)=>`<div class="mrow bar ${open&&!touched.bars&&i>=V.bars?"off":""}"><label class="mi" for="bars-m${i}">${i+1}</label><input id="bars-m${i}" data-mk="bars" data-mi="${i}" value="${esc(v)}" maxlength="30" placeholder="Barens namn" autocomplete="off">${open?`<button type="button" class="mx" data-mup="${i}" ${i?"":"disabled"} aria-label="Flytta upp bar ${i+1}">↑</button><button type="button" class="mx" data-mdel="bars" data-mi="${i}" ${a.length>1?"":"disabled"} aria-label="Ta bort bar ${i+1}">×</button>`:""}</div>`).join("")}</div>${open&&a.length<8?`<button type="button" class="link" data-madd="bars">+ Lägg till bar</button>`:""}<button class="btn ${touched.bars?"":"o"}">Spara barer</button></form>`}
-function hostSetup(){const N=V.raw.names.length,n=V.bars,T=V.teams.length,miss=V.miss||[],m=miss[n-1]||0;
+return `<form data-bars="1"><div class="mem">${a.map((v,i)=>`<div class="mrow bar ${V.raw.picked&&!V.raw.picked.includes(i)?"off":""}"><label class="mi" for="bars-m${i}">${i+1}</label><input id="bars-m${i}" data-mk="bars" data-mi="${i}" value="${esc(v)}" maxlength="30" placeholder="Barens namn" autocomplete="off">${open?`<button type="button" class="mx" data-mdel="bars" data-mi="${i}" ${a.length>1?"":"disabled"} aria-label="Ta bort bar ${i+1}">×</button>`:""}</div>`).join("")}</div>${open&&a.length<8?`<button type="button" class="link" data-madd="bars">+ Lägg till bar</button>`:""}<button class="btn ${touched.bars?"":"o"}">Spara barer</button></form>`}
+// Rutan som visas när laget har lagt en beställning eller spelet startar.
+function pop(html){const p=$("pop");p.innerHTML=`<div class="popbox" role="dialog" aria-modal="true" aria-labelledby="popt">${html}<button class="btn r" data-act="popok">OK</button></div>`;p.hidden=false;p.querySelector("button").focus()}
+function popOrder(t,pt){const b=pt.order[pt.leg],B=t.bars[b];
+pop(`<div class="popok">✓</div><h2 id="popt">Beställningen är lagd</h2><p>${B?B.total+" cl på "+esc(barName(b)):""}</p>${t.cur>=V.bars?`<p class="popnext">Rundan är klar.<br><b>${sv(t.total)} slag</b> totalt.</p>`:`<p class="popnext">Nästa bar<br><b>${esc(barName(t.cur))}</b><span>${esc(meetText(t,t.cur))}</span></p>`}`)}
+function popStart(t){pop(`<div class="popok">▶</div><h2 id="popt">Spelet har startat</h2><p class="popnext">Er första bar<br><b>${esc(barName(t.cur))}</b><span>${esc(meetText(t,t.cur))}</span></p>`)}
+const isFinal=b=>V.fin&&b===V.bars-1;
+const finalSelect=(sel,pre)=>`<select id="finalbar" data-final="1">${pre?`<option value="" ${sel==null?"selected":""}>Slumpas</option>`:""}${V.raw.names.map((n,i)=>`<option value="${i}" ${i===sel?"selected":""}>${esc(n)}</option>`).join("")}</select>`;
+function hostSetup(){const N=V.raw.names.length,n=V.bars,T=V.teams.length,miss=V.miss||[],m=miss[n-1]||0,rot=V.fin?n-1:n;
 const best=miss.map((x,i)=>x?0:i+1).reduce((x,y)=>Math.max(x,y),0);
 const warn=T<2?"Det behövs minst två lag för att ha någon att möta.":m?`Med ${T} lag och ${n} barer går det inte alltid att möta ett nytt lag. Det saknas ${m===1?"en gång":m+" gånger"} totalt.${best&&best<n?` Med högst ${best} ${best===1?"bar":"barer"} går det.`:" Fler lag hjälper."}`:"";
+const how=!V.fin?(n<N?`${n} av ${N} barer slumpas fram när spelet startar.`:"Alla barer i listan spelas."):rot?`${rot} ${rot===1?"bar slumpas":"barer slumpas"} fram och lagen möter ett nytt lag på varje. Sist möts alla lag på samma bar.`:"Alla lag möts på en bar.";
 return `<h1>Barer</h1><h2>Antal barer i spelet</h2><div class="seg" style="grid-template-columns:repeat(${N},1fr)">${Array.from({length:N},(_,i)=>`<button data-nbars="${i+1}" class="${i+1===n?"on":""}">${i+1}</button>`).join("")}</div>
-<p class="mut" style="margin-top:8px">De första ${n} i listan spelas.</p>
+<p class="mut" style="margin-top:8px">${how}</p>
+${V.fin?`<div class="field"><label for="finalbar">Sista baren, där alla lag möts</label>${finalSelect(V.raw.finalPick,true)}</div><p class="mut" style="margin-top:8px">Går att ändra under spelet.</p>`:""}
 <h2>Barlista</h2>${barEd()}
-<h2>Starta</h2><p style="margin-top:12px">${T} lag · ${n} ${n===1?"bar":"barer"}</p>${warn?`<p class="err">${warn}</p>`:`<p class="mut">Alla lag möter ett nytt lag på varje bar.</p>`}
-${confirmKey==="go"?`<div class="confirm"><p><b>Starta med ${T} lag och ${n} ${n===1?"bar":"barer"}?</b> Barerna delas ut till lagen. Lag som kommer senare får en egen rutt.</p><div class="row"><button class="btn o" data-act="nocf">Avbryt</button><button class="btn r" data-act="start">Starta</button></div></div>`:`<button class="btn r" data-act="cf" data-k="go" ${T&&!touched.bars?"":"disabled"}>Starta spelet</button>${touched.bars?`<p class="mut" style="margin-top:8px">Spara barerna först.</p>`:""}`}`}
+<h2>Starta</h2><p style="margin-top:12px">${T} lag · ${n} ${n===1?"bar":"barer"}</p>${warn?`<p class="err">${warn}</p>`:`<p class="mut">Alla lag möter ett nytt lag på varje bar${V.fin&&rot?" innan den sista":""}.</p>`}
+${confirmKey==="go"?`<div class="confirm"><p><b>Starta med ${T} lag och ${n} ${n===1?"bar":"barer"}?</b> Barerna ${n<N?"slumpas och ":""}delas ut till lagen. Lag som kommer senare får en egen rutt.</p><div class="row"><button class="btn o" data-act="nocf">Avbryt</button><button class="btn r" data-act="start">Starta</button></div></div>`:`<button class="btn r" data-act="cf" data-k="go" ${T&&!touched.bars?"":"disabled"}>Starta spelet</button>${touched.bars?`<p class="mut" style="margin-top:8px">Spara barerna först.</p>`:""}`}`}
 function planHtml(){return `<h2>Schema</h2>${Array.from({length:V.bars},(_,r)=>`<details class="tc"><summary><b>Runda ${r+1}</b></summary><div class="lines">${V.names.map((n,b)=>{const ts=V.teams.filter(t=>t.order&&t.order[r]===b);return ts.length?`<div class="rt"><span><b>${esc(n)}</b><small>${esc(listText(ts.map(t=>t.name)))}</small></span></div>`:""}).join("")}</div></details>`).join("")}`}
-function hostBars(){if(!V.started)return hostSetup();if(hostBar>=V.bars)hostBar=0;const b=hostBar;
-return `<h1>${esc(barName(b))}</h1><div class="seg" style="grid-template-columns:repeat(${V.bars},1fr)">${Array.from({length:V.bars},(_,i)=>`<button data-hb="${i}" class="${i===b?"on":""}">${i+1}</button>`).join("")}</div>
+function hostBars(){if(!V.started)return hostSetup();if(hostBar>=V.bars)hostBar=0;const b=hostBar,fb=V.bars-1;
+const been=V.fin?V.teams.filter(t=>t.order&&t.order.slice(0,-1).some(x=>V.names[x]===V.names[fb]&&t.bars[x].done)).length:0;
+return `${V.fin?`<div class="field" style="margin-top:20px"><label for="finalbar">Sista baren, där alla lag möts</label>${finalSelect(V.raw.picked[fb],false)}</div><p class="mut" style="margin-top:8px">Väljer du en bar som redan ingår byter den plats med den sista. Lagen ser ändringen direkt.</p>`:""}
+<h1>${esc(barName(b))}${isFinal(b)?` <span class="mut" style="font-size:18px">sista</span>`:""}</h1><div class="seg" style="grid-template-columns:repeat(${V.bars},1fr)">${Array.from({length:V.bars},(_,i)=>`<button data-hb="${i}" class="${i===b?"on":""}">${i+1}</button>`).join("")}</div>
 <div style="margin-top:8px">${V.teams.map(t=>{const B=t.bars[b];const st=B.done?`<b>${sv(B.slag)}</b> slag`:b===t.cur?"här nu":"runda "+(t.order.indexOf(b)+1);
 return `<details class="tc"><summary><span><b>${esc(t.name)}</b><br><span class="mut">par ${B.par} · beställt ${B.total} cl</span></span><span class="st">${st}</span></summary><div>
 <ol class="rq">${B.qs.map((q,i)=>`<li><span class="who">${esc(t.members[i]||"")}</span>${esc(q)} <span class="a">${B.facit[i]}</span></li>`).join("")}</ol>
@@ -197,7 +210,7 @@ ${B.done?`<button class="btn o" data-reopen="${esc(t.id)}">Öppna baren igen</bu
 <div class="row" style="margin-top:4px">${B.done?"":`<button class="link" data-redraw="${esc(t.id)}">Slumpa om gåtorna</button>`}
 ${confirmKey==="rb"+t.id+b?`<button class="link err" data-resetbar="${esc(t.id)}">Bekräfta nollställning</button>`:`<button class="link" data-act="cf" data-k="rb${esc(t.id)}${b}">Nollställ baren</button>`}</div>
 </div></details>`}).join("")||`<p class="mut">Inga lag ännu.</p>`}</div>
-${planHtml()}<h2>Barnamn</h2>${barEd()}
+${planHtml()}<h2>Barnamn</h2>${V.raw.picked.length<V.raw.names.length?`<p class="mut" style="margin-top:8px">Nedtonade barer spelas inte.</p>`:""}${barEd()}
 ${V.teams.some(t=>barsDone(t))?"":confirmKey==="un"?`<div class="confirm"><p><b>Avbryta starten?</b> Rutterna tas bort. Du kan ändra barer och starta igen.</p><div class="row"><button class="btn o" data-act="nocf">Nej</button><button class="btn r" data-act="unstart">Avbryt starten</button></div></div>`:`<button class="link" data-act="cf" data-k="un">Avbryt starten</button>`}`}
 // En sparad kopia: lag som har förlorat något sedan dess kan återställas var för sig.
 function snapHtml(s){const w=new Date(s.at).toLocaleTimeString("sv-SE"),now=id=>V.raw.teams.find(x=>x.id===id);
@@ -223,14 +236,14 @@ if(d.act==="leave"){try{ws&&ws.close()}catch(x){}ws=null;V=null;L={};saveL();tab
 if(d.act==="swno"){SW=null;render();return}
 if(d.act==="swgo"){try{ws&&ws.close()}catch(x){}ws=null;V=null;L=SW;SW=null;saveL();tab=null;confirmKey=null;resetEd("own");connect();render();return}
 if(d.act==="leaveteam"){resetEd("own");L.team=null;L.person=null;saveL();send({t:"join",team:null});render();return}
+if(d.act==="popok"){$("pop").hidden=true;return}
 if(d.act==="cf"){confirmKey=d.k;render();const n=document.querySelector("[data-act=nocf]"),c=n&&(n.closest(".confirm")||n.closest(".row"));c&&requestAnimationFrame(()=>c.scrollIntoView({block:"nearest"}));return}
 if(d.act==="nocf"){confirmKey=null;render();return}
-if(d.act==="order"){const t=me();confirmKey=null;send({t:"order",bar:t.cur,cnt:draftOf(t)});render();return}
+if(d.act==="order"){const t=me();confirmKey=null;if(send({t:"order",bar:t.cur,cnt:draftOf(t)}))sending=t.id+":"+t.leg;render();return}
 if(d.restore){const s=(rd(SN())||[]).find(x=>String(x.at)===d.restore);confirmKey=null;if(s)send({t:"restore",g:s.g},"Återställt");render();return}
 if(d.join){L.team=d.join;saveL();tab="bar";send({t:"join",team:d.join});render();return}
 if(d.rteam){const s=(rd(SN())||[]).find(x=>String(x.at)===d.rat),t=s&&s.g.teams.find(x=>x.id===d.rteam);confirmKey=null;if(t)send({t:"restoreTeam",g:t},t.name+" är återställt");render();return}
-if(d.nbars){send({t:"bars",names:V.raw.names,n:+d.nbars});return}
-if(d.mup){const i=+d.mup,a=ME.bars;if(i){touched.bars=1;[a[i-1],a[i]]=[a[i],a[i-1]];render()}return}
+if(d.nbars){send({t:"bars",names:V.raw.names,n:+d.nbars,final:V.raw.finalPick});return}
 if(d.act==="start"||d.act==="unstart"){confirmKey=null;send({t:d.act},d.act==="start"?"Spelet är startat":"Starten är avbruten");render();return}
 if(d.madd){touched[d.madd]=1;ME[d.madd].push("");render();const n=$(d.madd+"-m"+(ME[d.madd].length-1));n&&n.focus();return}
 if(d.mdel){touched[d.mdel]=1;ME[d.mdel].splice(+d.mi,1);render();return}
@@ -252,7 +265,7 @@ if(f.id==="joinf"){const c=$("codein").value.trim().toUpperCase();if(!/^[A-Z0-9]
 if(f.id==="newteam"){const name=$("tn").value.trim(),members=ME.new.map(x=>x.trim()).filter(Boolean);if(!name)return;if(!members.length){toast("Skriv minst ett namn");return}if(!send({t:"createTeam",name,members})){dirty.tn=name;return}$("tn").value="";resetEd("new");document.activeElement.blur();render();return}
 if(f.dataset.bars){const a=ME.bars.map(x=>x.trim()),old=V.raw.names;if(!a.every(Boolean)){toast("Varje bar behöver ett namn");return}
 if(new Set(a.map(x=>x.toLowerCase())).size!==a.length){toast("Två barer har samma namn");return}
-if(!send({t:"bars",names:a,n:V.bars===old.length?a.length:Math.min(V.bars,a.length)},"Barerna är sparade"))return;resetEd("bars");document.activeElement.blur();render();return}
+const fn=V.raw.finalPick==null?-1:a.indexOf(old[V.raw.finalPick]);if(!send({t:"bars",names:a,final:fn<0?null:fn,n:V.bars===old.length?a.length:Math.min(V.bars,a.length)},"Barerna är sparade"))return;resetEd("bars");document.activeElement.blur();render();return}
 if(f.dataset.members){const k=f.dataset.members,members=ME[k].map(x=>x.trim()).filter(Boolean);if(!members.length){toast("Skriv minst ett namn");return}if(!send({t:"members",team:f.dataset.team,members},"Sparat"))return;resetEd(k);document.activeElement.blur();return}
 if(f.dataset.rename){send({t:"rename",team:f.dataset.rename,name:f.n.value});f.n.blur();return}
 if(f.dataset.size){send({t:"setSize",team:f.dataset.size,size:+f.s.value});f.s.blur();return}});
@@ -260,6 +273,7 @@ document.addEventListener("input",e=>{const el=e.target,d=el.dataset;if(d.mk&&ME
 document.addEventListener("change",e=>{const el=e.target,d=el.dataset;
 if(el.id==="reveal"){send({t:"reveal",on:el.checked});return}
 if(d.kr){send({t:"kreativ",team:d.kr,bar:hostBar,on:el.checked});return}
+if(d.final){const v=el.value;send({t:"final",bar:v===""?null:+v},V.started?"Sista baren är ändrad":null);return}
 if(d.ovr){send({t:"ovr",team:d.ovr,bar:hostBar,v:+el.value||0})}});
 const openSet=new Set();
 document.addEventListener("toggle",e=>{const s=e.target;if(s.matches&&s.matches("details.tc")){const k=s.querySelector("summary b")?.textContent;if(k)s.open?openSet.add(k):openSet.delete(k)}},true);

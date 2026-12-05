@@ -28,7 +28,7 @@ const TABLE = [
 ];
 const MIN = 2, MAX = 24;
 
-const shuffle = (a) => {
+export const shuffle = (a) => {
   for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
   return a;
 };
@@ -48,6 +48,7 @@ function plan(T, N) {
 
 // Vägar för T lag och N barer, med lag och barer slumpade.
 export function makeOrders(T, N) {
+  if (N < 1) return Array.from({ length: T }, () => []);
   const names = shuffle(Array.from({ length: N }, (_, i) => i));
   return shuffle(plan(T, N).map((p) => p.map((b) => names[b])));
 }

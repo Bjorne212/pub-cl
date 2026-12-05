@@ -102,9 +102,16 @@ label.chk input{width:24px;height:24px;min-height:0;flex:none;accent-color:var(-
 .kv3 b{white-space:nowrap}.kv3.big3{border-top:1px solid var(--hair);padding-top:10px;margin-top:4px}.kv3.big3 b{font-size:24px}
 .kv2{padding:12px 0;font-variant-numeric:tabular-nums}.kv2 b{font-size:20px}
 .link.err{color:var(--red)}
-.mrow.bar{grid-template-columns:26px 1fr auto auto}.mrow.off input,.mrow.off .mi{opacity:.4}.mx:disabled{opacity:.25}
+.mrow.off input,.mrow.off .mi{opacity:.4}.mx:disabled{opacity:.25}
 .rt{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 0}.rt small{display:block;color:var(--mut);font-size:14px}.rt.on b{color:var(--red)}
 h1.place{margin:6px 0 4px}
+select{font:17px "Familjen Grotesk",sans-serif;width:100%;min-height:52px;padding:10px 0;border:0;border-bottom:2px solid var(--rule);border-radius:0;background:transparent;color:var(--ink)}
+.pop{position:fixed;inset:0;z-index:20;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:18px}
+.pop[hidden]{display:none}
+.popbox{background:var(--bg);color:var(--ink);border:2px solid var(--rule);border-radius:6px;padding:24px 20px 20px;width:100%;max-width:420px;text-align:center}
+.popbox h2{font-size:26px;color:var(--ink);border:0;margin:6px 0 4px;padding:0}
+.popok{width:64px;height:64px;margin:0 auto;border-radius:50%;background:var(--red);color:#fff;font-size:36px;line-height:64px;font-weight:700}
+.popnext{border-top:1px solid var(--hair);padding-top:14px;margin-top:14px;color:var(--mut)}.popnext b{display:block;font-size:26px;color:var(--ink);margin:2px 0}.popnext span{display:block}
 /* Smala skärmar: lagnamn och total på första raden, poäng per bar på andra. */
 @media(max-width:480px){
 table,thead,tbody{display:block}
@@ -124,6 +131,7 @@ tr.me{background:light-dark(#f4f4f4,#1c1c1c)}
 <main class="w" id="app"></main>
 <nav class="tabs" id="tabs" hidden></nav>
 <div class="toast" id="toast" hidden role="status"></div>
+<div class="pop" id="pop" hidden></div>
 <script src="/app.js"></script>
 </body>
 </html>
